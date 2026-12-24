@@ -1,5 +1,6 @@
 .*
 *.lock
+__pycache__
 
 # Ignore contents only
 

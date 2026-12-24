@@ -11,18 +11,20 @@ dev = [
 ]
 
 [project.scripts]
-ae3plc = "ae3plc.py"
+ae3plc = "ae3plc:main"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.uv]
-package = false
+package = true
 link-mode = "copy"
+
+[tool.uv.build-backend]
+module-name = "ae3plc"
 
 [tool.ruff]
 include = ["src/**/*.py"]
 src = ["src"]
 line-length = 150
-
