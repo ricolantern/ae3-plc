@@ -1,0 +1,9 @@
+# Hide "hidden" files/folders by default
+.*
+
+# Ignore contents only
+
+# Exceptions
+!.gitignore
+!.gitattributes
+!.gitkeep
