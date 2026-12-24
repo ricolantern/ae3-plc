@@ -1,4 +1,16 @@
-Used to create report Rev 18.
+## Application decisions made for Rev 18
+
+- **C7b's §5 "Delete a record" exception is labelled *candidate correction (flagged, not applied)*, so that row is unchanged.** The related lint (missing `player_default`) *is* labelled EXTENDS and was applied to §0.1.2 (new item 4) and §5's deliverable list; the two are therefore not reconciled in the safety table.
+- **C3** resolved by removal: §7 Step 5 deleted, former Step 6 renumbered to Step 5; inbound references in §0.2 and §4 updated.
+- **C6 names "§6.6 Step 2"; §6.6 has no numbered steps** — applied to §7 Step 2, the registry-identity step §6.6 points to.
+- **C5** is labelled optional; applied as a one-line correction at unchanged grade.
+- **Baseline §6.8 pointed at a nonexistent "§0.1.2 item 4"** for the `_origin` lint (it is item 3). With the new lint taking item 4, §6.8 now points at item 3.
+- **Part 2 (ranked callee list) carries no labelled target and is explicitly unanalysed** — not folded into §7 or §0.2. §7's ordering changed only where C4's dependency note required it.
+- **C7b's optional data check** names no target section; not added as a task, so the affected claims stay graded operator-observed.
+- Engine mechanics from the supplied items (chunk assembly, gating fields, caching, marshalling) were dropped as function-operation detail with no format consequence; only format-relevant conclusions were carried, in the report's usual terse style.
+
+---
+
 # Carry-forward items for the report
 
 **Scope note:** every finding below comes from decompiled engine code or from the operator's own observation of decompiled Lua. **Nothing in this set is tied to a raw `.plc` buffer.** All string geometry discussed is engine-side or script-side; where it corroborates a file-format rule it is inference, not proof. Grades are stated per item.
