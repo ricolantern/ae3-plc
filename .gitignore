@@ -1,5 +1,5 @@
-# Hide "hidden" files/folders by default
 .*
+*.lock
 
 # Ignore contents only
 

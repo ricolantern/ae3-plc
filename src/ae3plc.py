@@ -123,24 +123,24 @@ import os
 import struct
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Mapping, Sequence
-
+from typing import Final
 
 # ---------------------------------------------------------------------------------------------
 # Layout constants
 # ---------------------------------------------------------------------------------------------
 
-SLOT_SIZE: Final[int] = 0x20           # width of one name or string block; record sizes are multiples of it
-FIXED_BLOCK_END: Final[int] = 0x80     # start of the trailing string run, and the smallest record parsed into fields
-HEADER_ALIGN: Final[int] = 16          # header is zero-padded up to a multiple of this before record 0
-COUNT_FIELD_SIZE: Final[int] = 4       # width of the count field at +0x00
-OFFSET_STRIDE: Final[int] = 4          # offset-table entries are read and written back-to-back at this stride
-MAX_SLOT_CHARS: Final[int] = 32        # longest text one block can hold; see _bytes32
+SLOT_SIZE: Final[int] = 0x20  # width of one name or string block; record sizes are multiples of it
+FIXED_BLOCK_END: Final[int] = 0x80  # start of the trailing string run, and the smallest record parsed into fields
+HEADER_ALIGN: Final[int] = 16  # header is zero-padded up to a multiple of this before record 0
+COUNT_FIELD_SIZE: Final[int] = 4  # width of the count field at +0x00
+OFFSET_STRIDE: Final[int] = 4  # offset-table entries are read and written back-to-back at this stride
+MAX_SLOT_CHARS: Final[int] = 32  # longest text one block can hold; see _bytes32
 
-SCHEMA_VERSION: Final[int] = 1         # manifest.schema_version; unknown version => hard error on encode
+SCHEMA_VERSION: Final[int] = 1  # manifest.schema_version; unknown version => hard error on encode
 
-_U32: Final[struct.Struct] = struct.Struct("<I")   # every multi-byte value in the image is little-endian
+_U32: Final[struct.Struct] = struct.Struct("<I")  # every multi-byte value in the image is little-endian
 _I32: Final[struct.Struct] = struct.Struct("<i")
 _F32: Final[struct.Struct] = struct.Struct("<f")
 
@@ -249,9 +249,7 @@ def _bytes32(value: str, *, where: str) -> bytes:
     try:
         return value.encode("ascii")
     except UnicodeEncodeError as exc:
-        raise SchemaError(
-            f"{where}: slot text must be ASCII ({exc.reason} at index {exc.start}); got {value!r}"
-        ) from exc
+        raise SchemaError(f"{where}: slot text must be ASCII ({exc.reason} at index {exc.start}); got {value!r}") from exc
 
 
 # ---------------------------------------------------------------------------------------------
@@ -294,7 +292,7 @@ class Slot:
     def trailing(self) -> bytes:
         """Bytes after the terminator (empty when the block has no NUL or nothing follows it)."""
         end = self.terminator
-        return b"" if end is None else self.raw[end + 1:]
+        return b"" if end is None else self.raw[end + 1 :]
 
     @classmethod
     def from_bytes(cls, raw: bytes, *, file_offset: int) -> Slot:
@@ -302,16 +300,15 @@ class Slot:
         # there is none), zero-filled to SLOT_SIZE. Non-ASCII bytes and non-zero bytes past the terminator are
         # refused here — no supplied file exercises either, so there is nothing to verify an escape against.
         try:
-            raw.decode("ascii")                   # validation only; the block itself is what gets stored
+            raw.decode("ascii")  # validation only; the block itself is what gets stored
         except UnicodeDecodeError as exc:
             raise ParseError(
-                f"slot at 0x{file_offset:X} holds non-ASCII bytes ({exc.reason} at index {exc.start}); "
-                f"raw bytes: {raw.hex()}",
+                f"slot at 0x{file_offset:X} holds non-ASCII bytes ({exc.reason} at index {exc.start}); raw bytes: {raw.hex()}",
                 file_offset=file_offset,
             ) from exc
 
         end = raw.find(b"\x00")
-        if end >= 0 and any(raw[end + 1:]):
+        if end >= 0 and any(raw[end + 1 :]):
             raise ParseError(
                 f"slot at 0x{file_offset:X} has non-zero bytes after its terminator; raw bytes: {raw.hex()}",
                 file_offset=file_offset,
@@ -322,7 +319,7 @@ class Slot:
     def to_json(self) -> str:
         """Plain string. Parse-time validation means this cannot fail for anything read from a file."""
         text = self.text()
-        if text is None:                          # unreachable via from_bytes; guards hand-built models
+        if text is None:  # unreachable via from_bytes; guards hand-built models
             raise EncodeError("slot bytes are not ASCII and cannot be written as a string")
         return text
 
@@ -347,7 +344,7 @@ class FloatField:
     @property
     def value(self) -> float | None:
         decoded = _F32.unpack(self.raw)[0]
-        return None if not math.isfinite(decoded) else decoded   # JSON has no nan/inf literals
+        return None if not math.isfinite(decoded) else decoded  # JSON has no nan/inf literals
 
     def to_json(self) -> float | str:
         value = self.value
@@ -364,7 +361,7 @@ class FloatField:
         if isinstance(value, (int, float)):
             return FloatField(raw=struct.pack("<f", float(value)))
         specials: dict[str, float] = {"nan": math.nan, "inf": math.inf, "-inf": -math.inf}
-        if isinstance(value, str) and value in specials:      # JSON has no literals for these
+        if isinstance(value, str) and value in specials:  # JSON has no literals for these
             return FloatField(raw=struct.pack("<f", specials[value]))
         raise SchemaError(f"{where}: must be a number or one of nan/inf/-inf")
 
@@ -390,7 +387,7 @@ class IntField:
     def from_scalar(value: object, *, where: str) -> IntField:
         if isinstance(value, bool) or not isinstance(value, int):
             raise SchemaError(f"{where}: must be an integer")
-        if not -2**31 <= value <= 2**31 - 1:
+        if not -(2**31) <= value <= 2**31 - 1:
             raise SchemaError(f"{where}: must fit in a signed 32-bit integer, got {value}")
         return IntField(raw=_I32.pack(value))
 
@@ -413,7 +410,8 @@ class Vec3:
     def from_json(obj: Mapping[str, object], *, where: str) -> Vec3:
         members: dict[str, FloatField] = {
             key: FloatField.from_scalar(_group(obj, where=where)[key], where=f"{where}.{key}")
-            for key in ("x", "y", "z") if key in _group(obj, where=where)
+            for key in ("x", "y", "z")
+            if key in _group(obj, where=where)
         }
         for key in ("x", "y", "z"):
             if key not in members:
@@ -461,27 +459,27 @@ class PlcRecord:
     still fit (fine) or writing is refused with both numbers named.
     """
 
-    index: int                    # position in the record list; kept in file order, never sorted or deduplicated
-    file_offset: int              # start of this record; informational, placement is rebuilt on write
-    size: int                     # byte length as read from the offset table
+    index: int  # position in the record list; kept in file order, never sorted or deduplicated
+    file_offset: int  # start of this record; informational, placement is rebuilt on write
+    size: int  # byte length as read from the offset table
 
-    name: Slot | None = None      # first 32-byte block at +0x00; used as the record's key
-    second_name: Slot | None = None   # second 32-byte block at +0x20; may be empty
+    name: Slot | None = None  # first 32-byte block at +0x00; used as the record's key
+    second_name: Slot | None = None  # second 32-byte block at +0x20; may be empty
 
-    pos: Vec3 | None = None       # three floats at +0x40/+0x44/+0x48
-    unknown_0x4c: FloatField | None = None      # float at +0x4C, carried through uninterpreted
-    quat: Quat4 | None = None     # four floats at +0x50..+0x5C
-    vec: Vec3 | None = None       # three floats at +0x60/+0x64/+0x68
-    unknown_0x6c: FloatField | None = None      # float at +0x6C, carried through uninterpreted
+    pos: Vec3 | None = None  # three floats at +0x40/+0x44/+0x48
+    unknown_0x4c: FloatField | None = None  # float at +0x4C, carried through uninterpreted
+    quat: Quat4 | None = None  # four floats at +0x50..+0x5C
+    vec: Vec3 | None = None  # three floats at +0x60/+0x64/+0x68
+    unknown_0x6c: FloatField | None = None  # float at +0x6C, carried through uninterpreted
 
-    unknown_0x70: IntField | None = None        # int32 at +0x70, carried through uninterpreted
-    slot_count: IntField | None = None          # int32 at +0x74; drives the trailing run, read only when > 0
-    extra_slot: IntField | None = None          # int32 at +0x78; truthiness only — one more slot when non-zero
-    unknown_0x7c: IntField | None = None        # int32 at +0x7C, carried through uninterpreted
+    unknown_0x70: IntField | None = None  # int32 at +0x70, carried through uninterpreted
+    slot_count: IntField | None = None  # int32 at +0x74; drives the trailing run, read only when > 0
+    extra_slot: IntField | None = None  # int32 at +0x78; truthiness only — one more slot when non-zero
+    unknown_0x7c: IntField | None = None  # int32 at +0x7C, carried through uninterpreted
 
-    strings: list[Slot] = field(default_factory=list)   # trailing blocks starting at +0x80
-    extra: bytes = b""                                 # bytes no known field covers (see below)
-    extra_name: str = "record_tail"                   # label used in warnings/verify output only
+    strings: list[Slot] = field(default_factory=list)  # trailing blocks starting at +0x80
+    extra: bytes = b""  # bytes no known field covers (see below)
+    extra_name: str = "record_tail"  # label used in warnings/verify output only
 
     # -- structure helpers ----------------------------------------------------------------------
 
@@ -493,7 +491,7 @@ class PlcRecord:
         """Slots this tool reads and writes: ``slot_count`` when it is > 0, plus one more if the flag is non-zero."""
         count = 0 if self.slot_count is None else self.slot_count.value
         extra = 0 if self.extra_slot is None or self.extra_slot.value == 0 else 1
-        return (count if count > 0 else 0) + extra
+        return (max(0, count)) + extra
 
     def derived_size(self) -> int:
         """``0x80 + slot_count*0x20 (+0x20 when the flag != 0)``; compared and linted only — ``size`` always wins."""
@@ -506,26 +504,26 @@ class PlcRecord:
             payload = self.extra
             if len(payload) != self.size:
                 raise EncodeError(
-                    f"record {self.index} @0x{self.file_offset:X}: kept bytes are {len(payload)} B but the "
-                    f"table says {self.size} (0x{self.size:X})"
+                    f"record {self.index} @0x{self.file_offset:X}: kept bytes are {len(payload)} B but the table says {self.size} (0x{self.size:X})"
                 )
             return payload
 
         parts: list[bytes] = [
-            self.name.raw, self.second_name.raw,                       # +0x00 / +0x20
-            self.pos.raw_bytes(),                                      # +0x40/+0x44/+0x48
-            self.unknown_0x4c.raw,                                     # +0x4C
-            self.quat.raw_bytes(),                                     # +0x50..+0x5C
-            self.vec.raw_bytes(),                                      # +0x60/+0x64/+0x68
-            self.unknown_0x6c.raw,                                     # +0x6C
-            self.unknown_0x70.raw,                                     # +0x70
-            self.slot_count.raw,                                       # +0x74
-            self.extra_slot.raw,                                       # +0x78
-            self.unknown_0x7c.raw,                                     # +0x7C
+            self.name.raw,
+            self.second_name.raw,  # +0x00 / +0x20
+            self.pos.raw_bytes(),  # +0x40/+0x44/+0x48
+            self.unknown_0x4c.raw,  # +0x4C
+            self.quat.raw_bytes(),  # +0x50..+0x5C
+            self.vec.raw_bytes(),  # +0x60/+0x64/+0x68
+            self.unknown_0x6c.raw,  # +0x6C
+            self.unknown_0x70.raw,  # +0x70
+            self.slot_count.raw,  # +0x74
+            self.extra_slot.raw,  # +0x78
+            self.unknown_0x7c.raw,  # +0x7C
         ]
-        parts.extend(slot.raw for slot in self.strings)               # trailing blocks from +0x80, whole as read
+        parts.extend(slot.raw for slot in self.strings)  # trailing blocks from +0x80, whole as read
         if self.extra:
-            parts.append(self.extra)                                  # bytes no field claims; written back unchanged
+            parts.append(self.extra)  # bytes no field claims; written back unchanged
         payload = b"".join(parts)
         if len(payload) != self.size:
             raise EncodeError(
@@ -540,15 +538,15 @@ class PlcRecord:
         if not self.is_structured():
             return [(self.extra_name, 0, self.extra)]
         view: list[tuple[str, int, bytes]] = [
-            ("name", 0x00, self.name.raw),                    # +0x00
-            ("second_name", 0x20, self.second_name.raw),      # +0x20
+            ("name", 0x00, self.name.raw),  # +0x00
+            ("second_name", 0x20, self.second_name.raw),  # +0x20
             ("pos.x", 0x40, self.pos.x.raw),
             ("pos.y", 0x44, self.pos.y.raw),
             ("pos.z", 0x48, self.pos.z.raw),
             ("unknown_0x4c", 0x4C, self.unknown_0x4c.raw),
             ("quat.x", 0x50, self.quat.x.raw),
             ("quat.y", 0x54, self.quat.y.raw),
-            ("quat.z", 0x58, self.quat.z.raw),                # +0x58
+            ("quat.z", 0x58, self.quat.z.raw),  # +0x58
             ("quat.w", 0x5C, self.quat.w.raw),
             ("vec.x", 0x60, self.vec.x.raw),
             ("vec.y", 0x64, self.vec.y.raw),
@@ -579,24 +577,24 @@ class PlcRecord:
 
         payload.update(
             {
-                "name": self.name.to_json(),                       # key block at +0x00
-                "second_name": self.second_name.to_json(),         # may be empty
-                "pos": self.pos.to_json(),                         # three floats
-                "unknown_0x4c": self.unknown_0x4c.to_json(),       # carried through as read
-                "quat": self.quat.to_json(),                       # four floats, bytes kept exactly
-                "vec": self.vec.to_json(),                         # three floats
-                "unknown_0x6c": self.unknown_0x6c.to_json(),       # carried through as read
-                "unknown_0x70": self.unknown_0x70.to_json(),       # carried through as read
-                "slot_count": self.slot_count.to_json(),           # drives the trailing run
-                "extra_slot": self.extra_slot.to_json(),           # truthiness only
-                "unknown_0x7c": self.unknown_0x7c.to_json(),       # no decoded view offered
-                "strings": [slot.to_json() for slot in self.strings],   # trailing blocks from +0x80
+                "name": self.name.to_json(),  # key block at +0x00
+                "second_name": self.second_name.to_json(),  # may be empty
+                "pos": self.pos.to_json(),  # three floats
+                "unknown_0x4c": self.unknown_0x4c.to_json(),  # carried through as read
+                "quat": self.quat.to_json(),  # four floats, bytes kept exactly
+                "vec": self.vec.to_json(),  # three floats
+                "unknown_0x6c": self.unknown_0x6c.to_json(),  # carried through as read
+                "unknown_0x70": self.unknown_0x70.to_json(),  # carried through as read
+                "slot_count": self.slot_count.to_json(),  # drives the trailing run
+                "extra_slot": self.extra_slot.to_json(),  # truthiness only
+                "unknown_0x7c": self.unknown_0x7c.to_json(),  # no decoded view offered
+                "strings": [slot.to_json() for slot in self.strings],  # trailing blocks from +0x80
             }
         )
         if self.size != self.derived_size():
-            payload["size"] = self.size      # only emitted when it differs from the derived size
+            payload["size"] = self.size  # only emitted when it differs from the derived size
         if self.extra:
-            payload["extra_bytes_hex"] = self.extra.hex()   # bytes no field claims; left untouched
+            payload["extra_bytes_hex"] = self.extra.hex()  # bytes no field claims; left untouched
         return payload
 
     @staticmethod
@@ -607,11 +605,8 @@ class PlcRecord:
             raw = _require_hex(obj, "extra_bytes_hex", where=where)
             size = _as_int(obj, "size", where=where, low=0, high=2**32 - 1)
             if len(raw) != size:
-                raise SchemaError(
-                    f"{where}: 'extra_bytes_hex' is {len(raw)} B but 'size' says {size}; set one value"
-                )
-            return PlcRecord(index=index, file_offset=file_offset, size=size, extra=raw,
-                             extra_name="unparsed_record_body")
+                raise SchemaError(f"{where}: 'extra_bytes_hex' is {len(raw)} B but 'size' says {size}; set one value")
+            return PlcRecord(index=index, file_offset=file_offset, size=size, extra=raw, extra_name="unparsed_record_body")
 
         def member(key: str) -> object:
             if key not in obj:
@@ -619,16 +614,20 @@ class PlcRecord:
             return obj[key]
 
         record = PlcRecord(
-            index=index, file_offset=file_offset, size=0,   # size filled in below
-            name=Slot.from_json(member("name"), where=f"{where}.name"),                        # +0x00
-            second_name=Slot.from_json(member("second_name"), where=f"{where}.second_name"),    # +0x20
-            pos=Vec3.from_json(_group(member("pos"), where=where), where=f"{where}.pos"),       # +0x40..+0x48
-            unknown_0x4c=FloatField.from_scalar(                                                # +0x4C
-                member("unknown_0x4c"), where=f"{where}.unknown_0x4c"),
-            quat=Quat4.from_json(_group(member("quat"), where=where), where=f"{where}.quat"),   # +0x50..+0x5C
-            vec=Vec3.from_json(_group(member("vec"), where=where), where=f"{where}.vec"),       # +0x60..+0x68
-            unknown_0x6c=FloatField.from_scalar(                                                # +0x6C
-                member("unknown_0x6c"), where=f"{where}.unknown_0x6c"),
+            index=index,
+            file_offset=file_offset,
+            size=0,  # size filled in below
+            name=Slot.from_json(member("name"), where=f"{where}.name"),  # +0x00
+            second_name=Slot.from_json(member("second_name"), where=f"{where}.second_name"),  # +0x20
+            pos=Vec3.from_json(_group(member("pos"), where=where), where=f"{where}.pos"),  # +0x40..+0x48
+            unknown_0x4c=FloatField.from_scalar(  # +0x4C
+                member("unknown_0x4c"), where=f"{where}.unknown_0x4c"
+            ),
+            quat=Quat4.from_json(_group(member("quat"), where=where), where=f"{where}.quat"),  # +0x50..+0x5C
+            vec=Vec3.from_json(_group(member("vec"), where=where), where=f"{where}.vec"),  # +0x60..+0x68
+            unknown_0x6c=FloatField.from_scalar(  # +0x6C
+                member("unknown_0x6c"), where=f"{where}.unknown_0x6c"
+            ),
             unknown_0x70=IntField.from_scalar(member("unknown_0x70"), where=f"{where}.unknown_0x70"),
             slot_count=IntField.from_scalar(member("slot_count"), where=f"{where}.slot_count"),  # +0x74
             extra_slot=IntField.from_scalar(member("extra_slot"), where=f"{where}.extra_slot"),  # +0x78
@@ -647,10 +646,7 @@ class PlcRecord:
             record.size = record.derived_size()
 
         if len(record.strings) > record.slot_run_length():
-            raise SchemaError(
-                f"{where}: 'strings' has {len(record.strings)} entries but slot_count/extra_slot allow only "
-                f"{record.slot_run_length()}"
-            )
+            raise SchemaError(f"{where}: 'strings' has {len(record.strings)} entries but slot_count/extra_slot allow only {record.slot_run_length()}")
         extra_hex = obj.get("extra_bytes_hex")
         if extra_hex is not None:
             record.extra = _require_hex(extra_hex, where=where)
@@ -667,10 +663,10 @@ class PlcRecord:
 class PlcFile:
     """A whole ``placeholder.plc`` image as objects. The header is not stored; it is rebuilt on write."""
 
-    count_value: int                  # u32 count value; normally equal to len(records)
-    header_pad: bytes                 # padding between the offset table and record 0, kept as read
+    count_value: int  # u32 count value; normally equal to len(records)
+    header_pad: bytes  # padding between the offset table and record 0, kept as read
     records: list[PlcRecord] = field(default_factory=list)
-    trailing_bytes: bytes = b""       # bytes after the end-of-file marker
+    trailing_bytes: bytes = b""  # bytes after the end-of-file marker
 
     # -- derived layout ------------------------------------------------------------------------
 
@@ -711,7 +707,7 @@ class PlcFile:
                 "record plus the end-of-file marker is required"
             )
         offsets = self.offset_table()
-        header = _U32.pack(self.count_value) + b"".join(_U32.pack(off) for off in offsets)   # count, then offsets
+        header = _U32.pack(self.count_value) + b"".join(_U32.pack(off) for off in offsets)  # count, then offsets
         body = b"".join(record.to_bytes() for record in self.records)
         return header + self.header_pad + body + self.trailing_bytes
 
@@ -723,15 +719,15 @@ class PlcFile:
         # Header escapes are emitted only when this file departs from the derived layout.
         header: dict[str, object] = {}
         if self.count_value != len(self.records):
-            header["count"] = self.count_value                    # count value kept as read
+            header["count"] = self.count_value  # count value kept as read
         standard_pad = self.standard_header_pad()
         if self.header_pad != standard_pad:
-            header["header_pad_hex"] = self.header_pad.hex()      # explicit padding kept as read
+            header["header_pad_hex"] = self.header_pad.hex()  # explicit padding kept as read
 
-        data["records"] = [record.to_json() for record in self.records]   # order preserved exactly as read
+        data["records"] = [record.to_json() for record in self.records]  # order preserved exactly as read
 
         if self.trailing_bytes:
-            data["trailing_bytes_hex"] = self.trailing_bytes.hex()       # bytes after the marker
+            data["trailing_bytes_hex"] = self.trailing_bytes.hex()  # bytes after the marker
         return data
 
     @staticmethod
@@ -761,17 +757,14 @@ class PlcFile:
             )
 
         provisional = PlcFile(count_value=count_value, header_pad=pad if pad is not None else b"")
-        first_offset = (
-            provisional.header_size + len(pad) if pad is not None
-            else provisional.header_size + len(provisional.standard_header_pad())
-        )
+        first_offset = provisional.header_size + len(pad) if pad is not None else provisional.header_size + len(provisional.standard_header_pad())
 
         records: list[PlcRecord] = []
         cursor = first_offset
         for index, item in enumerate(record_objs):
             if not isinstance(item, Mapping):
                 raise SchemaError(f"records[{index}] must be an object")
-            record = PlcRecord.from_json(item, index=index, file_offset=cursor)   # type: ignore[arg-type]
+            record = PlcRecord.from_json(item, index=index, file_offset=cursor)  # type: ignore[arg-type]
             records.append(record)
             cursor += record.size
 
@@ -779,9 +772,7 @@ class PlcFile:
         if "trailing_bytes_hex" in data:
             trailing = _require_hex(data, "trailing_bytes_hex", where="data")
 
-        header_pad = pad if pad is not None else PlcFile(
-            count_value=count_value, header_pad=b"", records=records
-        ).standard_header_pad()
+        header_pad = pad if pad is not None else PlcFile(count_value=count_value, header_pad=b"", records=records).standard_header_pad()
 
         plc = PlcFile(count_value=count_value, header_pad=header_pad, records=records, trailing_bytes=trailing)
         _lint_file(plc, warnings)
@@ -800,7 +791,7 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
     if len(data) < COUNT_FIELD_SIZE:
         raise ParseError(f"file is {len(data)} B; the count field alone needs {COUNT_FIELD_SIZE} B", file_offset=0)
 
-    count_value = _U32.unpack(data[:COUNT_FIELD_SIZE])[0]                # u32 at +0x00
+    count_value = _U32.unpack(data[:COUNT_FIELD_SIZE])[0]  # u32 at +0x00
     if count_value >= 2**31:
         # Sizing the table needs ``count + 1`` entries, which cannot exist for a value this large; refuse rather
         # than guess.
@@ -810,7 +801,7 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
             file_offset=0,
         )
 
-    table_entry_count = count_value + 1                                   # one entry per record, plus the marker
+    table_entry_count = count_value + 1  # one entry per record, plus the marker
     header_size = COUNT_FIELD_SIZE + OFFSET_STRIDE * table_entry_count
     if header_size > len(data):
         raise ParseError(
@@ -819,8 +810,7 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
         )
 
     offsets = [
-        _U32.unpack(data[COUNT_FIELD_SIZE + i * OFFSET_STRIDE: COUNT_FIELD_SIZE + (i + 1) * OFFSET_STRIDE])[0]
-        for i in range(table_entry_count)
+        _U32.unpack(data[COUNT_FIELD_SIZE + i * OFFSET_STRIDE : COUNT_FIELD_SIZE + (i + 1) * OFFSET_STRIDE])[0] for i in range(table_entry_count)
     ]
     table_end = header_size
 
@@ -847,7 +837,7 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
             file_offset=table_end,
         )
 
-    header_pad = data[table_end:first_record]                            # bytes between table end and first record
+    header_pad = data[table_end:first_record]  # bytes between table end and first record
     expected_pad = align_up(table_end, HEADER_ALIGN) - table_end
     if len(header_pad) != expected_pad:
         warnings_.append(
@@ -862,14 +852,13 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
         warnings_.append(
             Warning_(
                 "header.pad_not_zero",
-                f"padding after the table contains {sum(1 for b in header_pad if b)} non-zero byte(s); kept "
-                "exactly as read",
+                f"padding after the table contains {sum(1 for b in header_pad if b)} non-zero byte(s); kept exactly as read",
                 file_offset=table_end,
             )
         )
 
     records: list[PlcRecord] = []
-    for index in range(table_entry_count - 1):                           # one entry per record; marker skipped
+    for index in range(table_entry_count - 1):  # one entry per record; marker skipped
         start, end = offsets[index], offsets[index + 1]
         size = end - start
         if end > len(data):
@@ -890,9 +879,7 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
                     file_offset=start,
                 )
             )
-            records.append(
-                PlcRecord(index=index, file_offset=start, size=size, extra=body, extra_name="unparsed_record_body")
-            )
+            records.append(PlcRecord(index=index, file_offset=start, size=size, extra=body, extra_name="unparsed_record_body"))
             continue
 
         record = _parse_structured_record(index, start, size, body)
@@ -901,12 +888,11 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
 
     trailing = b""
     if offsets[-1] < len(data):
-        trailing = data[offsets[-1]:]
+        trailing = data[offsets[-1] :]
         warnings_.append(
             Warning_(
                 "file.trailing_bytes",
-                f"{len(trailing)} B follow the end-of-file marker at 0x{offsets[-1]:X}; kept as "
-                "'trailing_bytes_hex'",
+                f"{len(trailing)} B follow the end-of-file marker at 0x{offsets[-1]:X}; kept as 'trailing_bytes_hex'",
                 file_offset=offsets[-1],
             )
         )
@@ -919,22 +905,22 @@ def parse_plc(data: bytes) -> tuple[PlcFile, list[Warning_]]:
 def _parse_structured_record(index: int, start: int, size: int, body: bytes) -> PlcRecord:
     """Cut one record apart into fields. Every field keeps its bytes exactly as read."""
 
-    def flt(offset: int) -> FloatField:                       # noqa: E301 - local shorthand
-        return FloatField(raw=body[offset:offset + 4])
+    def flt(offset: int) -> FloatField:
+        return FloatField(raw=body[offset : offset + 4])
 
-    def integer(offset: int) -> IntField:                     # noqa: E301
-        return IntField(raw=body[offset:offset + 4])
+    def integer(offset: int) -> IntField:
+        return IntField(raw=body[offset : offset + 4])
 
-    slot_count = _I32.unpack(body[0x74:0x78])[0]              # int32 at +0x74; the run is read only when > 0
-    extra_slot = _I32.unpack(body[0x78:0x7C])[0]              # int32 at +0x78; truthiness, not a count
+    slot_count = _I32.unpack(body[0x74:0x78])[0]  # int32 at +0x74; the run is read only when > 0
+    extra_slot = _I32.unpack(body[0x78:0x7C])[0]  # int32 at +0x78; truthiness, not a count
 
     room_for_slots = (size - FIXED_BLOCK_END) // SLOT_SIZE
-    wanted = (slot_count if slot_count > 0 else 0) + (1 if extra_slot != 0 else 0)
-    read = min(wanted, room_for_slots)                        # never read past the record ourselves
+    wanted = (max(0, slot_count)) + (1 if extra_slot != 0 else 0)
+    read = min(wanted, room_for_slots)  # never read past the record ourselves
 
     strings = [
         Slot.from_bytes(
-            body[FIXED_BLOCK_END + k * SLOT_SIZE: FIXED_BLOCK_END + (k + 1) * SLOT_SIZE],
+            body[FIXED_BLOCK_END + k * SLOT_SIZE : FIXED_BLOCK_END + (k + 1) * SLOT_SIZE],
             file_offset=start + FIXED_BLOCK_END + k * SLOT_SIZE,
         )
         for k in range(read)
@@ -950,17 +936,17 @@ def _parse_structured_record(index: int, start: int, size: int, body: bytes) -> 
         index=index,
         file_offset=start,
         size=size,
-        name=Slot.from_bytes(body[0x00:0x20], file_offset=start),               # +0x00
+        name=Slot.from_bytes(body[0x00:0x20], file_offset=start),  # +0x00
         second_name=Slot.from_bytes(body[0x20:0x40], file_offset=start + 0x20),  # +0x20
-        pos=Vec3(x=flt(0x40), y=flt(0x44), z=flt(0x48)),                        # +0x40..+0x48
-        unknown_0x4c=flt(0x4C),                                                 # +0x4C
-        quat=Quat4(x=flt(0x50), y=flt(0x54), z=flt(0x58), w=flt(0x5C)),         # +0x50..+0x5C
-        vec=Vec3(x=flt(0x60), y=flt(0x64), z=flt(0x68)),                        # +0x60..+0x68
-        unknown_0x6c=flt(0x6C),                                                 # +0x6C
-        unknown_0x70=integer(0x70),                                             # +0x70
-        slot_count=integer(0x74),                                               # +0x74
-        extra_slot=integer(0x78),                                               # +0x78
-        unknown_0x7c=integer(0x7C),                                             # +0x7C
+        pos=Vec3(x=flt(0x40), y=flt(0x44), z=flt(0x48)),  # +0x40..+0x48
+        unknown_0x4c=flt(0x4C),  # +0x4C
+        quat=Quat4(x=flt(0x50), y=flt(0x54), z=flt(0x58), w=flt(0x5C)),  # +0x50..+0x5C
+        vec=Vec3(x=flt(0x60), y=flt(0x64), z=flt(0x68)),  # +0x60..+0x68
+        unknown_0x6c=flt(0x6C),  # +0x6C
+        unknown_0x70=integer(0x70),  # +0x70
+        slot_count=integer(0x74),  # +0x74
+        extra_slot=integer(0x78),  # +0x78
+        unknown_0x7c=integer(0x7C),  # +0x7C
         strings=strings,
         extra=extra,
     )
@@ -974,8 +960,7 @@ def _lint_record(record: PlcRecord, warnings: list[Warning_]) -> None:
         warnings.append(
             Warning_(
                 "record.size_not_multiple_of_32",
-                f"record {record.index} is 0x{record.size:X} B, not a multiple of 0x{SLOT_SIZE:X}; kept as read — "
-                "the stored size wins",
+                f"record {record.index} is 0x{record.size:X} B, not a multiple of 0x{SLOT_SIZE:X}; kept as read — the stored size wins",
                 file_offset=at,
             )
         )
@@ -1017,8 +1002,7 @@ def _lint_record(record: PlcRecord, warnings: list[Warning_]) -> None:
         warnings.append(
             Warning_(
                 "record.unseen_extra_slot_value",
-                f"record {record.index} @0x{at:X}: +0x78 is {flag}, outside the values seen so far; treated as "
-                "truthiness, not as a count",
+                f"record {record.index} @0x{at:X}: +0x78 is {flag}, outside the values seen so far; treated as truthiness, not as a count",
                 file_offset=at + 0x78,
             )
         )
@@ -1054,8 +1038,7 @@ def _lint_record(record: PlcRecord, warnings: list[Warning_]) -> None:
             warnings.append(
                 Warning_(
                     "slot.unterminated",
-                    f"record {record.index} @0x{at:X}: {label} fills all {SLOT_SIZE} bytes with no NUL; kept and "
-                    "written back verbatim",
+                    f"record {record.index} @0x{at:X}: {label} fills all {SLOT_SIZE} bytes with no NUL; kept and written back verbatim",
                     file_offset=at + offset,
                 )
             )
@@ -1075,8 +1058,7 @@ def _lint_file(plc: PlcFile, warnings: list[Warning_]) -> None:
             warnings.append(
                 Warning_(
                     "tag.duplicate_key",
-                    f"key {text!r} appears at record indices {indices}; kept as read — records are never merged, "
-                    "sorted or reordered",
+                    f"key {text!r} appears at record indices {indices}; kept as read — records are never merged, sorted or reordered",
                     file_offset=plc.records[indices[0]].file_offset if indices else None,
                 )
             )
@@ -1087,21 +1069,18 @@ def _lint_file(plc: PlcFile, warnings: list[Warning_]) -> None:
 # ---------------------------------------------------------------------------------------------
 
 # Keys encode may consult: schema_version only, and purely as a version gate (never as data).
-_MANIFEST_KEYS: Final[frozenset[str]] = frozenset(
-    {"schema_version", "source_sha256", "source_file_size", "record_total", "lint_findings"}
-)
+_MANIFEST_KEYS: Final[frozenset[str]] = frozenset({"schema_version", "source_sha256", "source_file_size", "record_total", "lint_findings"})
 
 
 def build_manifest(plc: PlcFile, source_bytes: bytes, warnings: Sequence[Warning_]) -> dict[str, object]:
     """Recompute every reference value from the parsed model; nothing is carried over from an input."""
     manifest: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
-        "source_sha256": hashlib.sha256(source_bytes).hexdigest(),   # digest of the exact bytes decoded
+        "source_sha256": hashlib.sha256(source_bytes).hexdigest(),  # digest of the exact bytes decoded
         "source_file_size": len(source_bytes),
         "record_total": len(plc.records),
         "lint_findings": [
-            {"code": item.code, "message": item.message, "file_offset": item.file_offset}
-            for item in sorted(warnings, key=Warning_.sort_key)
+            {"code": item.code, "message": item.message, "file_offset": item.file_offset} for item in sorted(warnings, key=Warning_.sort_key)
         ],
     }
     # Sorted inside the manifest only — determinism without disturbing document order.
@@ -1111,8 +1090,8 @@ def build_manifest(plc: PlcFile, source_bytes: bytes, warnings: Sequence[Warning
 def build_document(plc: PlcFile, source_bytes: bytes, warnings: Sequence[Warning_]) -> dict[str, object]:
     """Assemble {data, manifest} with ``data`` first and ``manifest`` last."""
     document: dict[str, object] = {}
-    document["data"] = plc.to_json()                                  # decoded content only; everything needed to write
-    document["manifest"] = build_manifest(plc, source_bytes, warnings)   # reference only, always last
+    document["data"] = plc.to_json()  # decoded content only; everything needed to write
+    document["manifest"] = build_manifest(plc, source_bytes, warnings)  # reference only, always last
     return document
 
 
@@ -1123,9 +1102,7 @@ def document_to_plc(document: Mapping[str, object]) -> tuple[PlcFile, list[Warni
     unexpected = [key for key in keys if key not in ("data", "manifest")]
     if unexpected:
         # Refuse rather than guess: an unknown top-level key could hold content the author expects.
-        raise SchemaError(
-            f"unexpected top-level key(s): {', '.join(unexpected)}; only 'data' and 'manifest' exist"
-        )
+        raise SchemaError(f"unexpected top-level key(s): {', '.join(unexpected)}; only 'data' and 'manifest' exist")
     if "data" not in document:
         raise SchemaError("document has no 'data' section")
 
@@ -1147,9 +1124,7 @@ def document_to_plc(document: Mapping[str, object]) -> tuple[PlcFile, list[Warni
             raise SchemaError("'manifest' must be an object")
         version = manifest_obj.get("schema_version")
         if isinstance(version, bool) or not isinstance(version, int):
-            raise SchemaError(
-                f"manifest.schema_version is missing or not an integer; the document layout may have changed"
-            )
+            raise SchemaError("manifest.schema_version is missing or not an integer; the document layout may have changed")
         if version != SCHEMA_VERSION:
             raise SchemaError(
                 f"unrecognized manifest.schema_version {version} (this build understands {SCHEMA_VERSION}); "
@@ -1159,8 +1134,8 @@ def document_to_plc(document: Mapping[str, object]) -> tuple[PlcFile, list[Warni
             # Forward compatibility: unknown manifest keys are ignored, with a warning.
             warnings.append(Warning_("document.unknown_manifest_key", f"ignoring unrecognized manifest key '{extra_key}'"))
 
-    plc, parse_warnings = PlcFile.from_json(data_obj)   # type: ignore[arg-type]
-    _lint_file(plc, warnings)                           # re-run the tag checks against the rebuilt model
+    plc, parse_warnings = PlcFile.from_json(data_obj)  # type: ignore[arg-type]
+    _lint_file(plc, warnings)  # re-run the tag checks against the rebuilt model
     for record in plc.records:
         if record.is_structured():
             _lint_record(record, warnings)
@@ -1190,9 +1165,7 @@ class VerifyReport:
 
 def canonical_json_bytes(value: Mapping[str, object]) -> bytes:
     """Deterministic JSON for hashing only — sorting is fine here, never for the written document."""
-    return json.dumps(
-        value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-    ).encode("utf-8")
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def diff_files(before: PlcFile, after: PlcFile) -> list[str]:
@@ -1216,9 +1189,7 @@ def diff_files(before: PlcFile, after: PlcFile) -> list[str]:
             diffs.append(f"{where}: size 0x{left.size:X} -> 0x{right.size:X}")
         view_left, view_right = left.raw_field_view(), right.raw_field_view()
         if len(view_left) != len(view_right):
-            diffs.append(
-                f"{where}: field count {len(view_left)} -> {len(view_right)} (structured vs kept-whole layout)"
-            )
+            diffs.append(f"{where}: field count {len(view_left)} -> {len(view_right)} (structured vs kept-whole layout)")
         for (label, offset, raw_left), (_, _, raw_right) in zip(view_left, view_right):
             if raw_left != raw_right:
                 diffs.append(f"{where} +0x{offset:X} {label}: {raw_left.hex()} -> {raw_right.hex()}")
@@ -1234,14 +1205,12 @@ def verify_bytes(data: bytes) -> VerifyReport:
     plc, parse_warnings = parse_plc(data)
     warnings.extend(parse_warnings)
     first_write = plc.to_bytes()
-    second_write = plc.to_bytes()                    # same parsed state written twice
+    second_write = plc.to_bytes()  # same parsed state written twice
     recompiled_digest = hashlib.sha256(first_write).hexdigest()
 
     deterministic = first_write == second_write
     if not deterministic:
-        warnings.append(
-            Warning_("verify.not_deterministic", "two writes from one parsed state differ; ordering is leaking")
-        )
+        warnings.append(Warning_("verify.not_deterministic", "two writes from one parsed state differ; ordering is leaking"))
 
     # Tier 3: re-parse the rewritten image so a failure localises to fields instead of only a digest.
     field_diffs: list[str] = []
@@ -1278,13 +1247,13 @@ def verify_bytes(data: bytes) -> VerifyReport:
     # Manifest invariance: absent / stale / extra manifest content must produce identical bytes, and the
     # key order must survive. Encode reads 'data' only — this makes that property testable.
     variants: list[dict[str, object]] = [dict(document)]
-    variants.append({key: value for key, value in document.items() if key != "manifest"})   # absent
+    variants.append({key: value for key, value in document.items() if key != "manifest"})  # absent
     stale = dict(document)
     stale["manifest"] = {"schema_version": SCHEMA_VERSION, "source_sha256": "0" * 64, "record_total": -1}
-    variants.append(stale)                                                                  # stale values
+    variants.append(stale)  # stale values
     extras = dict(document)
-    extras["manifest"] = {**document["manifest"], "future_key": True}                     # type: ignore[dict-item]
-    variants.append(extras)                                                               # forward-compatible
+    extras["manifest"] = {**document["manifest"], "future_key": True}  # type: ignore[dict-item]
+    variants.append(extras)  # forward-compatible
 
     digests = {hashlib.sha256(document_to_plc(variant)[0].to_bytes()).hexdigest() for variant in variants}
     manifest_invariant = len(digests) == 1 and digests == {recompiled_digest}
@@ -1319,7 +1288,7 @@ def format_warnings(items: Sequence[Warning_]) -> list[str]:
 
 
 def read_bytes(path: str) -> bytes:
-    with open(path, "rb") as handle:                 # 'rb' only: no input path is ever opened for writing
+    with open(path, "rb") as handle:  # 'rb' only: no input path is ever opened for writing
         return handle.read()
 
 
@@ -1332,7 +1301,7 @@ def atomic_write_bytes(path: str, payload: bytes) -> None:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)                 # atomic; a failure above leaves the target untouched
+        os.replace(temporary, path)  # atomic; a failure above leaves the target untouched
     except BaseException:
         try:
             os.unlink(temporary)
@@ -1343,9 +1312,7 @@ def atomic_write_bytes(path: str, payload: bytes) -> None:
 
 def assert_output_is_not_input(input_path: str, output_path: str) -> None:
     if os.path.abspath(input_path) == os.path.abspath(output_path):
-        raise Ae3PlcError(
-            f"refusing to write {output_path!r} over the input path; inputs are never written or truncated"
-        )
+        raise Ae3PlcError(f"refusing to write {output_path!r} over the input path; inputs are never written or truncated")
 
 
 def serialize_document(document: Mapping[str, object]) -> bytes:
@@ -1381,7 +1348,7 @@ class VerifyArgs:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ae3plc",
-        description="Lossless .plc <-> JSON converter for Ape Escape 3 stage \"placeholder\" files.",
+        description='Lossless .plc <-> JSON converter for Ape Escape 3 stage "placeholder" files.',
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
 
@@ -1403,14 +1370,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def command_decode(args: DecodeArgs) -> int:
     assert_output_is_not_input(args.input_plc, args.output_json)
-    source = read_bytes(args.input_plc)                     # bytes first: the model keeps them as read
+    source = read_bytes(args.input_plc)  # bytes first: the model keeps them as read
     plc, warnings = parse_plc(source)
-    for line in format_warnings(warnings):                  # warnings go to stderr; output is still written
+    for line in format_warnings(warnings):  # warnings go to stderr; output is still written
         print(line, file=sys.stderr)
     if args.strict and warnings:
         raise StrictLintFailure(f"{len(warnings)} warning(s); --strict requested")
 
-    document = build_document(plc, source, warnings)        # data first, manifest last; all recomputed here
+    document = build_document(plc, source, warnings)  # data first, manifest last; all recomputed here
     atomic_write_bytes(args.output_json, serialize_document(document))
     print(
         f"decoded {args.input_plc}: {len(plc.records)} record(s), {len(source)} B -> {args.output_json} "
@@ -1430,8 +1397,8 @@ def command_encode(args: EncodeArgs) -> int:
     if not isinstance(document, Mapping):
         raise SchemaError("document root must be a JSON object with 'data' and 'manifest'")
 
-    plc, warnings = document_to_plc(document)               # manifest ignored for the output bytes
-    payload = plc.to_bytes()                                # rebuilt from numbers/strings via struct
+    plc, warnings = document_to_plc(document)  # manifest ignored for the output bytes
+    payload = plc.to_bytes()  # rebuilt from numbers/strings via struct
     for line in format_warnings(warnings):
         print(line, file=sys.stderr)
     if args.strict and warnings:
@@ -1446,7 +1413,7 @@ def command_encode(args: EncodeArgs) -> int:
 
 
 def command_verify(args: VerifyArgs) -> int:
-    source = read_bytes(args.input_plc)                     # in memory only; nothing is written
+    source = read_bytes(args.input_plc)  # in memory only; nothing is written
     report = verify_bytes(source)
 
     print(f"ae3plc verify {args.input_plc}")
@@ -1459,9 +1426,9 @@ def command_verify(args: VerifyArgs) -> int:
     print(f"  manifest invariance: {'PASS' if report.manifest_invariant else 'FAIL'}")
     print(f"  key order         : {'data,manifest' if report.document_key_order_ok else 'UNEXPECTED'}")
 
-    for line in format_warnings(report.warnings):           # diagnostics with byte offsets
+    for line in format_warnings(report.warnings):  # diagnostics with byte offsets
         print(line, file=sys.stderr)
-    for diff in report.field_diffs:                         # field-level diffs incl. padding and float bytes
+    for diff in report.field_diffs:  # field-level diffs incl. padding and float bytes
         print(f"diff {diff}", file=sys.stderr)
 
     if args.strict and (report.warnings or report.field_diffs):
@@ -1485,7 +1452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as exc:
         print(f"ae3plc: I/O failure: {exc}", file=sys.stderr)
         return 1
-    print("ae3plc: no subcommand selected", file=sys.stderr)   # unreachable with required=True; kept explicit
+    print("ae3plc: no subcommand selected", file=sys.stderr)  # unreachable with required=True; kept explicit
     return 2
 
 
