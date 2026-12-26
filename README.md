@@ -32,3 +32,6 @@ new_ent("Monkey", {name = "ape_wod_05a", tag_name = "ape_05a"})
 
 At the time of writing, `placeholder.plc` files can be somewhat simplified to "files responsible for defining game object metadata".
 **Important note:** `.plc` does *not* contain instructions responsible for constructing the map/collision geometry of an area. It is currently unknown how this is done.
+## Usage
+`ae3plc` can be invoked through either the project's `uv run ae3plc ...` or the standard `python ae3plc ...` syntax.
+Invoke `ae3plc -h` for a list of commands.
